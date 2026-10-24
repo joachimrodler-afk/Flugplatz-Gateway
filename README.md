@@ -14,9 +14,12 @@ Ein ESP32 für **Wetterstation 5.0** und **Bluetti-Gateway v2.0**, zusammengefü
 
 1. `include/secrets.example.h` nach `include/secrets.h` kopieren und Zugangsdaten eintragen
    (`secrets.h` steht in `.gitignore`).
-2. Erstes Flashen per USB: PlatformIO → `esp32dev` → **Upload**.
-3. Danach per WLAN: Umgebung `esp32dev_ota` (`upload_port` in `platformio.ini`, Standard
-   `flugplatz-gateway.local`). Das OTA-Passwort steht in `secrets.h` und in `upload_flags`.
+2. Erstes Flashen **per USB**: PlatformIO → `esp32dev` → **Upload**. Per OTA geht das erste Mal nicht:
+   Die Firmware (1,34 MB) braucht die Partitionstabelle `min_spiffs` (1,9 MB je App). Auf einem ESP32 mit
+   der Standard-Tabelle (1,25 MB, z. B. die bisherige Wetterstation) passt sie nicht, und OTA kann die
+   Partitionstabelle nicht ändern.
+3. Danach per WLAN: Umgebung `esp32dev_ota` (`upload_port` in `platformio.ini`, eingetragen ist
+   192.168.1.101). Das OTA-Passwort steht in `secrets.h` und in `upload_flags`.
 4. Serieller Monitor mit **115200 Baud**.
 
 ## Verdrahtung
@@ -44,7 +47,13 @@ Der ESP32 muss in Bluetooth-Reichweite der Bluetti stehen (wenige Meter).
 | `POST /api/rabenschreck?on=1` bzw. `on=0` | Rabenschreck schalten | ja |
 | Port **81**, beliebige Adresse | öffentliche Wetter-Tabelle wie bisher | nein |
 
-Bei einer Portfreigabe im Router: Port 80 und 81 auf die IP dieses ESP32 zeigen lassen.
+Portweiterleitung im Router (Gateway auf 192.168.1.101):
+
+| Eintrag | Ziel | Bemerkung |
+|---|---|---|
+| Rabenschreck | 192.168.1.101:80 | unverändert; Übersicht, Fernsteuerung, `/bluetti` |
+| Sensoren | 192.168.1.101:81 | unverändert; öffentliche Wetter-Tabelle |
+| Bluetti | – | entfällt (bisher 192.168.1.107:8080); Bluetti jetzt unter `/bluetti` auf Port 80 |
 
 ## Serielle Befehle
 
