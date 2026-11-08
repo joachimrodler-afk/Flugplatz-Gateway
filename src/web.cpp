@@ -20,6 +20,26 @@ bool isAuthorized() {
   return true;
 }
 
+// Schutz gegen Cross-Site-Request-Forgery: Der Browser merkt sich das Basic-Auth-Login.
+// Ohne diese Pruefung koennte jede fremde Webseite den Rabenschreck schalten, solange man
+// eingeloggt ist. Browser senden bei POST den Origin- (sonst Referer-)Header mit; der Host
+// darin muss zum Host-Header passen. Ohne beide Header (z. B. curl) wird nicht geprueft.
+static bool isSameOrigin() {
+  String src = webServer.header("Origin");
+  if (src.length() == 0) src = webServer.header("Referer");
+  if (src.length() == 0) return true;
+
+  int start = src.indexOf("://");
+  if (start >= 0) {
+    start += 3;
+    int end = src.indexOf('/', start);
+    String srcHost = (end < 0) ? src.substring(start) : src.substring(start, end);
+    if (srcHost.equalsIgnoreCase(webServer.hostHeader())) return true;
+  }
+  webServer.send(403, "text/plain", "Fremde Herkunft abgelehnt");
+  return false;
+}
+
 // ---------------- Port 81: oeffentliche Wetter-Tabelle ----------------
 static void handlePublicWeather() {
   if (isOtaUpdating) return;
@@ -40,15 +60,19 @@ static void handlePublicWeather() {
   publicServer.sendContent("</style></head><body>");
   publicServer.sendContent("<h2>MGI Wetterstation</h2>");
   publicServer.sendContent("<table><tr><th>Messwert</th><th style='text-align:right;'>Wert</th></tr>");
-  snprintf(row, sizeof(row), "<tr><td>Temperatur</td><td class='val'>%.1f &deg;C</td></tr>", w.temperature);
+  // Ohne gueltige BME280-Messung "--" statt eines veralteten oder 0-Werts anzeigen
+  if (w.bmeOk) snprintf(row, sizeof(row), "<tr><td>Temperatur</td><td class='val'>%.1f &deg;C</td></tr>", w.temperature);
+  else         snprintf(row, sizeof(row), "<tr><td>Temperatur</td><td class='val'>--</td></tr>");
   publicServer.sendContent(row);
   snprintf(row, sizeof(row), "<tr><td>Windgeschwindigkeit</td><td class='val'>%.1f km/h</td></tr>", w.windSpeed);
   publicServer.sendContent(row);
   snprintf(row, sizeof(row), "<tr><td>Windrichtung</td><td class='val'>%s</td></tr>", w.windDirection);
   publicServer.sendContent(row);
-  snprintf(row, sizeof(row), "<tr><td>Luftdruck</td><td class='val'>%.1f hPa</td></tr>", w.pressure);
+  if (w.bmeOk) snprintf(row, sizeof(row), "<tr><td>Luftdruck</td><td class='val'>%.1f hPa</td></tr>", w.pressure);
+  else         snprintf(row, sizeof(row), "<tr><td>Luftdruck</td><td class='val'>--</td></tr>");
   publicServer.sendContent(row);
-  snprintf(row, sizeof(row), "<tr><td>Luftfeuchtigkeit</td><td class='val'>%.1f %%</td></tr>", w.humidity);
+  if (w.bmeOk) snprintf(row, sizeof(row), "<tr><td>Luftfeuchtigkeit</td><td class='val'>%.1f %%</td></tr>", w.humidity);
+  else         snprintf(row, sizeof(row), "<tr><td>Luftfeuchtigkeit</td><td class='val'>--</td></tr>");
   publicServer.sendContent(row);
   snprintf(row, sizeof(row), "<tr><td>Batteriespannung</td><td class='val'>%.2f V</td></tr>", w.voltage);
   publicServer.sendContent(row);
@@ -61,20 +85,21 @@ static String SendHTML(bool led1stat) {
   String ptr = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">";
   ptr += "<title>Remote Control</title><style>";
   ptr += "body{ font-family: Helvetica, Arial; text-align: center; margin-top: 40px; background-color: #fafafa; }";
-  ptr += ".btn{ display: inline-block; min-width: 120px; padding: 12px 20px; font-size: 18px; text-decoration: none; border-radius: 6px; margin: 10px; color: #fff; }";
+  ptr += ".btn{ display: inline-block; min-width: 120px; padding: 12px 20px; font-size: 18px; text-decoration: none; border: 0; border-radius: 6px; margin: 10px; color: #fff; cursor: pointer; }";
   ptr += ".btn-on{ background-color: #27ae60; } .btn-off{ background-color: #c0392b; } .btn-link{ background-color: #2980b9; }";
   ptr += "</style></head><body>";
   ptr += "<h2>Flugplatz - Fernsteuerung</h2>";
 
+  // Schalten nur per POST (Formular), damit Links, Vorschau-Abrufe oder Neuladen nichts schalten
   if (led1stat) {
     ptr += "<p>Status Rabenschreck: <strong>AKTIV</strong></p>";
-    ptr += "<a class=\"btn btn-off\" href=\"/led1off\">Ausschalten</a>";
+    ptr += "<form method=\"post\" action=\"/led1off\"><button class=\"btn btn-off\">Ausschalten</button></form>";
   } else {
     ptr += "<p>Status Rabenschreck: <strong>AUS</strong></p>";
-    ptr += "<a class=\"btn btn-on\" href=\"/led1on\">Einschalten</a>";
+    ptr += "<form method=\"post\" action=\"/led1on\"><button class=\"btn btn-on\">Einschalten</button></form>";
   }
 
-  ptr += "<br><br><a class=\"btn btn-link\" href=\"/\">&Uuml;bersicht</a>";
+  ptr += "<br><a class=\"btn btn-link\" href=\"/\">&Uuml;bersicht</a>";
   ptr += "</body></html>";
   return ptr;
 }
@@ -84,16 +109,22 @@ static void handleFernsteuerung() {
   webServer.send(200, "text/html", SendHTML(rabenschreckGet()));
 }
 
+// Nach dem Schalten zurueck auf die Seite (Post/Redirect/Get): Neuladen schaltet nicht erneut
+static void redirectFernsteuerung() {
+  webServer.sendHeader("Location", "/fernsteuerung");
+  webServer.send(303);
+}
+
 static void handle_led1on() {
-  if (!isAuthorized()) return;
+  if (!isSameOrigin() || !isAuthorized()) return;
   rabenschreckSet(true);
-  webServer.send(200, "text/html", SendHTML(true));
+  redirectFernsteuerung();
 }
 
 static void handle_led1off() {
-  if (!isAuthorized()) return;
+  if (!isSameOrigin() || !isAuthorized()) return;
   rabenschreckSet(false);
-  webServer.send(200, "text/html", SendHTML(false));
+  redirectFernsteuerung();
 }
 
 static void handle_fertigon() {
@@ -125,7 +156,7 @@ static void handleApiWeather() {
 
 // POST /api/rabenschreck?on=1|0
 static void handleApiRabenschreck() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating || !isSameOrigin() || !isAuthorized()) return;
   if (!webServer.hasArg("on")) {
     webServer.send(400, "application/json", "{\"error\":\"Parameter on=0|1 fehlt\"}");
     return;
@@ -200,7 +231,7 @@ static void handleOverview() {
   webServer.sendContent("function setRs(on){RS=on;$('rs').textContent=on?'AKTIV':'AUS';$('rs').style.color=on?'#3fb950':'#8b96a5';var b=$('rsb');b.textContent=on?'Ausschalten':'Einschalten';b.className='btn'+(on?' off':'');}");
   webServer.sendContent("function rsToggle(){fetch('/api/rabenschreck?on='+(RS?0:1),{method:'POST'}).then(function(r){if(r.status==401){location.href='/fernsteuerung';throw 0;}return r.json();}).then(function(d){setRs(d.rabenschreck);}).catch(function(){});}");
   webServer.sendContent("function updW(){fetch('/api/weather').then(function(r){return r.json();}).then(function(d){");
-  webServer.sendContent("var ok=d.valid;$('t').textContent=ok?d.temperature.toFixed(1):'--';$('h').textContent=ok?d.humidity.toFixed(0):'--';$('p').textContent=ok?d.pressure.toFixed(0):'--';");
+  webServer.sendContent("var ok=d.valid,bo=ok&&d.bme_ok;$('t').textContent=bo?d.temperature.toFixed(1):'--';$('h').textContent=bo?d.humidity.toFixed(0):'--';$('p').textContent=bo?d.pressure.toFixed(0):'--';");
   webServer.sendContent("$('ws').textContent=ok?d.wind_kmh.toFixed(1):'--';$('wd').textContent=ok?d.wind_dir:'';$('v').textContent=ok?d.voltage.toFixed(2):'--';");
   webServer.sendContent("$('wup').textContent=(d.bme_ok?'':'BME280 FEHLT \\u00b7 ')+fmtAge(d.last_upload_age_s);setRs(d.rabenschreck);");
   webServer.sendContent("var up=d.uptime_s,dd=Math.floor(up/86400),hh=Math.floor(up%86400/3600),mm=Math.floor(up%3600/60);");
@@ -234,8 +265,14 @@ void webSetup() {
   webServer.on("/api/weather", handleApiWeather);
   webServer.on("/api/rabenschreck", HTTP_POST, handleApiRabenschreck);
   webServer.on("/fernsteuerung", handleFernsteuerung);
-  webServer.on("/led1on", handle_led1on);
-  webServer.on("/led1off", handle_led1off);
+  webServer.on("/led1on", HTTP_POST, handle_led1on);
+  webServer.on("/led1off", HTTP_POST, handle_led1off);
+  // Alte GET-Links (Lesezeichen) schalten nicht mehr, sondern fuehren zur Fernsteuerung
+  webServer.on("/led1on", HTTP_GET, redirectFernsteuerung);
+  webServer.on("/led1off", HTTP_GET, redirectFernsteuerung);
+  // Origin/Referer fuer die CSRF-Pruefung mitlesen (Authorization sammelt der Server selbst)
+  static const char* headerKeys[] = {"Origin", "Referer"};
+  webServer.collectHeaders(headerKeys, 2);
   webServer.on("/fertig_on", handle_fertigon);
   bluettiRegisterRoutes(webServer);
   webServer.onNotFound(handleNotFound);

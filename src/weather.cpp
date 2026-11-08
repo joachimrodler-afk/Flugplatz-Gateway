@@ -23,7 +23,9 @@ static float voltage = 0.0;
 static float windSpeed = 0.0;
 static const char* windDirection = "N";
 static float luminosity = 0.0;
-static bool  bme_ok = true;
+static bool  bme_ok = true;        // Sensor antwortet (fuer die Selbstheilung)
+static bool  bmeHasData = false;   // mindestens eine gueltige BME280-Messung erfolgt
+static bool  bmeFresh = false;     // letzte Messung lieferte gueltige BME280-Werte
 static bool  weatherValid = false;
 
 static int temp_failure = 0;
@@ -75,7 +77,7 @@ static float readBME_temperature() {
       temp = bme.readTemperature();
     }
     if (isnan(temp) || !bme_ok) {
-      return temperature;
+      return NAN; // kein gueltiger Wert
     }
   }
   return temp;
@@ -93,7 +95,7 @@ static float readBME_humidity() {
       hum = bme.readHumidity();
     }
     if (isnan(hum) || !bme_ok) {
-      return humidity;
+      return NAN; // kein gueltiger Wert
     }
   }
   return hum;
@@ -111,7 +113,7 @@ static float readBME_pressure() {
       pres = bme.readPressure() / 100.0F;
     }
     if (isnan(pres) || !bme_ok) {
-      return pressure;
+      return NAN; // kein gueltiger Wert
     }
   }
   return pres;
@@ -145,7 +147,8 @@ static const char* readWinddirection() {
   return "SE";
 }
 
-// Eine Messung; die erste setzt die Werte direkt, danach gleitender Mittelwert (3:1)
+// Eine Messung; die erste setzt die Werte direkt, danach gleitender Mittelwert (3:1).
+// BME280-Werte fliessen nur ein, wenn alle drei gueltig gelesen wurden.
 static void measure() {
   float t = readBME_temperature();
   float h = readBME_humidity();
@@ -153,14 +156,23 @@ static void measure() {
   float v = readVoltage();
   float w = readWindspeed();
   const char* d = readWinddirection();
+  bool bmeRead = !isnan(t) && !isnan(h) && !isnan(p);
 
   portENTER_CRITICAL(&weatherMux);
+  if (bmeRead) {
+    if (!bmeHasData) {
+      temperature = t; humidity = h; pressure = p;
+      bmeHasData = true;
+    } else {
+      temperature = (3 * temperature + t) / 4.0;
+      humidity = (3 * humidity + h) / 4.0;
+      pressure = (3 * pressure + p) / 4.0;
+    }
+  }
+  bmeFresh = bmeRead;
   if (!weatherValid) {
-    temperature = t; humidity = h; pressure = p; voltage = v; windSpeed = w;
+    voltage = v; windSpeed = w;
   } else {
-    temperature = (3 * temperature + t) / 4.0;
-    humidity = (3 * humidity + h) / 4.0;
-    pressure = (3 * pressure + p) / 4.0;
     voltage = (3 * voltage + v) / 4.0;
     windSpeed = (3 * windSpeed + w) / 4.0;
   }
@@ -198,12 +210,17 @@ static bool sendToWettermonster() {
   uploadClient.print(SECRET_WETTERMONSTER_ID);
   uploadClient.print("&schluessel=");
   uploadClient.print(SECRET_WETTERMONSTER_KEY);
-  uploadClient.print("&temperatur=");
-  uploadClient.print(s.temperature, 1);
-  uploadClient.print("&luftfeuchtigkeit=");
-  uploadClient.print(s.humidity, 1);
-  uploadClient.print("&luftdruck=");
-  uploadClient.print(s.pressure, 1);
+  // BME280-Werte nur senden, wenn die letzte Messung gueltig war (sonst 0 oder veraltet)
+  if (s.bmeOk) {
+    uploadClient.print("&temperatur=");
+    uploadClient.print(s.temperature, 1);
+    uploadClient.print("&luftfeuchtigkeit=");
+    uploadClient.print(s.humidity, 1);
+    uploadClient.print("&luftdruck=");
+    uploadClient.print(s.pressure, 1);
+  } else {
+    Serial.println("[WETTER] BME280 ohne gueltige Messung - Temperatur/Feuchte/Druck nicht gesendet");
+  }
   uploadClient.print("&niederschlag=");
   uploadClient.print(s.voltage, 2); // Gewollt mit Batteriespannung belegt
   uploadClient.print("&windgeschwindigkeit=");
@@ -228,8 +245,20 @@ static bool sendToWettermonster() {
     }
   }
 
-  Serial.println("[WETTER] Daten erfolgreich an Wettermonster gesendet");
+  // Statuszeile pruefen ("HTTP/1.1 200 OK"): nur 2xx gilt als erfolgreich,
+  // damit z. B. ein falscher Schluessel (4xx) nicht als Upload gezaehlt wird
+  String status = uploadClient.readStringUntil('\n');
+  status.trim();
   uploadClient.stop();
+
+  int sp = status.indexOf(' ');
+  int code = (status.startsWith("HTTP/") && sp > 0) ? status.substring(sp + 1).toInt() : 0;
+  if (code < 200 || code > 299) {
+    Serial.printf("[WETTER] Wettermonster-Antwort: \"%s\" - Upload fehlgeschlagen\n", status.c_str());
+    return false;
+  }
+
+  Serial.println("[WETTER] Daten erfolgreich an Wettermonster gesendet");
   return true;
 }
 
@@ -311,7 +340,7 @@ WeatherSnapshot getWeatherSnapshot() {
   s.windSpeed     = windSpeed;
   s.windDirection = windDirection;
   s.voltage       = voltage;
-  s.bmeOk         = bme_ok;
+  s.bmeOk         = bmeFresh;
   s.valid         = weatherValid;
   s.tempFailure   = temp_failure;
   s.humFailure    = hum_failure;

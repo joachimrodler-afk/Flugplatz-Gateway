@@ -9,7 +9,7 @@ struct WeatherSnapshot {
   float windSpeed;          // km/h
   const char* windDirection;
   float voltage;            // Batteriespannung
-  bool  bmeOk;
+  bool  bmeOk;              // letzte Messung lieferte gueltige BME280-Werte
   bool  valid;              // erste Messung erfolgt
   int   tempFailure;
   int   humFailure;

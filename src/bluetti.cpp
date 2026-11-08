@@ -121,6 +121,9 @@ struct RegStat {
 RegStat gRegStat[35];
 volatile bool gRegStatInit = false;
 
+// Schuetzt gRawRegs/gRegStat: geschrieben im BLE-Task, gelesen im Webserver-Task
+portMUX_TYPE gRegMux = portMUX_INITIALIZER_UNLOCKED;
+
 void updateRegStats() {
   for (int r = 0; r < 35; r++) {
     uint16_t v = gRawRegs[r];
@@ -286,7 +289,7 @@ class MyClientCallback : public NimBLEClientCallbacks {
     Serial.println("[NimBLE] Physisch verbunden!");
   }
 
-    void onDisconnect(NimBLEClient* pclient) override {
+  void onDisconnect(NimBLEClient* pclient) override {
     bleConnected = false;
     pRemoteWrite = nullptr;
     pRemoteNotify = nullptr;
@@ -389,13 +392,15 @@ void notifyCallback(NimBLERemoteCharacteristic* pChar, uint8_t* pData, size_t le
         // Block 1: Haupttelemetrie - exakt 35 Register (70 Datenbytes) ab 0x000B.
         // Exakter Check statt >=, damit verschobene/korrupte Pakete nicht still
         // falsche Werte in die Telemetrie schreiben.
-                if (byteCount == 70) {
+        if (byteCount == 70) {
           // Alle 35 Register roh fuer die Diagnose mitschneiden
+          portENTER_CRITICAL(&gRegMux);
           for (int r = 0; r < 35; r++) {
             gRawRegs[r] = (rxBuffer[3 + r * 2] << 8) | rxBuffer[3 + r * 2 + 1];
           }
-                    gRawValid = true;
+          gRawValid = true;
           updateRegStats();   // Langzeit-Beobachtung fuer Register-Analyse
+          portEXIT_CRITICAL(&gRegMux);
 
           // Register-Offset relativ zu 0x000B: offset = register - 0x000B
           // (B300-Erkennung erfolgt ueber den Pack-Block Reg 91..99, siehe unten)
@@ -411,13 +416,13 @@ void notifyCallback(NimBLERemoteCharacteristic* pChar, uint8_t* pData, size_t le
           // Reg 43 = BATTERY_SOC
           int pSoc   = (rxBuffer[3 + 32 * 2] << 8) | rxBuffer[3 + 32 * 2 + 1];
 
-                    solarInputW = pSolar;
+          solarInputW = pSolar;
           gridInputW  = pGrid;
           acOutputW   = pAc;
           dcOutputW   = pDc;
           socPercent  = pSoc;
 
-                    // WICHTIG: Der AC/DC-Schaltzustand wird NICHT aus der Leistung
+          // WICHTIG: Der AC/DC-Schaltzustand wird NICHT aus der Leistung
           // abgeleitet. Der echte Zustand kommt aus den dedizierten On/Off-
           // Registern 48 (AC) / 49 (DC) -> siehe POLL_SWITCH unten.
 
@@ -430,20 +435,20 @@ void notifyCallback(NimBLERemoteCharacteristic* pChar, uint8_t* pData, size_t le
           }
           Serial.println();
         }
-                // Block 2: Schaltzustand der Ausgänge (2 Register ab 0x0030)
-                //   Reg 0x0030 (48) = ac_output_on, Reg 0x0031 (49) = dc_output_on
-                // byteCount == 4 (2 Register * 2 Bytes).
-                else if (byteCount == 4) {
-                  uint16_t acOn = (rxBuffer[3] << 8) | rxBuffer[4];  // Reg 48 = AC
-                  uint16_t dcOn = (rxBuffer[5] << 8) | rxBuffer[6];  // Reg 49 = DC
-                  dcOutputOn = (dcOn != 0);
-                  acOutputOn = (acOn != 0);
-                  gSwitchRawAC = acOn;
-                  gSwitchRawDC = dcOn;
-                  gSwitchLastByteCount = byteCount;
-                  gSwitchAnswerCount = gSwitchAnswerCount.load() + 1;
-                  Serial.printf("[SWITCH] AC_output_on(48)=%u  DC_output_on(49)=%u\n", acOn, dcOn);
-                }
+        // Block 2: Schaltzustand der Ausgänge (2 Register ab 0x0030)
+        //   Reg 0x0030 (48) = ac_output_on, Reg 0x0031 (49) = dc_output_on
+        // byteCount == 4 (2 Register * 2 Bytes).
+        else if (byteCount == 4) {
+          uint16_t acOn = (rxBuffer[3] << 8) | rxBuffer[4];  // Reg 48 = AC
+          uint16_t dcOn = (rxBuffer[5] << 8) | rxBuffer[6];  // Reg 49 = DC
+          dcOutputOn = (dcOn != 0);
+          acOutputOn = (acOn != 0);
+          gSwitchRawAC = acOn;
+          gSwitchRawDC = dcOn;
+          gSwitchLastByteCount = byteCount;
+          gSwitchAnswerCount = gSwitchAnswerCount.load() + 1;
+          Serial.printf("[SWITCH] AC_output_on(48)=%u  DC_output_on(49)=%u\n", acOn, dcOn);
+        }
         // Block 3: Pack-Block, 9 Register ab 0x005B (Reg 91..99), byteCount == 18.
         // Offset relativ zu 0x005B: 0 = Reg 91, 5 = Reg 96, 8 = Reg 99.
         else if (byteCount == 18) {
@@ -526,7 +531,7 @@ bool connectToBluetti() {
     return false;
   }
 
-    if (pRemoteNotify->canNotify()) {
+  if (pRemoteNotify->canNotify()) {
     if (!pRemoteNotify->subscribe(true, notifyCallback)) {
       pClient->disconnect();
       return false;
@@ -549,7 +554,7 @@ void handleBluettiPage() {
 
   webServer.sendContent("<!DOCTYPE html><html lang='de'><head><meta charset='UTF-8'>");
   webServer.sendContent("<meta name='viewport' content='width=device-width, initial-scale=1'>");
-    webServer.sendContent("<title>Bluetti AC200MAX</title>");
+  webServer.sendContent("<title>Bluetti AC200MAX</title>");
   webServer.sendContent("<style>");
   webServer.sendContent(":root{--bg:#0d1117;--card:#161b22;--card2:#1c2530;--line:#2a3542;--txt:#e6edf3;--muted:#8b96a5;--green:#3fb950;--red:#f85149;--orange:#d29922;--blue:#58a6ff;--cyan:#39d0d8;--purple:#bc8cff;}");
   webServer.sendContent("*{box-sizing:border-box;}");
@@ -599,7 +604,7 @@ void handleBluettiPage() {
   webServer.sendContent("@media(max-width:420px){.val{font-size:1.7em;}.gauge{width:100px;height:100px;}}");
   webServer.sendContent("</style></head><body><div class='container'>");
 
-    // Header
+  // Header
   webServer.sendContent("<header>");
   webServer.sendContent("<div class='title'><a href='/' style='color:var(--muted);text-decoration:none;font-size:1.4em;' title='Zur Uebersicht'>&larr;</a><div class='logo'>\u26A1</div><div><h1>Bluetti AC200MAX</h1><div class='sub'>Solargenerator &bull; 8.192 Wh</div></div></div>");
   webServer.sendContent("<div class='pill'><span class='dot' id='bcled'></span><span id='statusline'>Verbinde&hellip;</span></div>");
@@ -643,7 +648,7 @@ void handleBluettiPage() {
   webServer.sendContent("<div class='card' style='--accent:var(--purple);'><div class='label'>DC Last (12V)</div><div class='val' style='color:var(--purple);'><span id='dcw'>--</span><span class='unit'>W</span></div></div>");
   webServer.sendContent("</div>");
 
-    // Ausgangs-Betriebszustand
+  // Ausgangs-Betriebszustand
   webServer.sendContent("<div class='section-title'>Ausgangs-Betriebszustand</div>");
   webServer.sendContent("<div class='grid'>");
   webServer.sendContent("<div class='card io' style='--accent:var(--purple);'><div class='label' style='margin:0;'>DC-Ausgang (12V)</div><div class='state'><span class='led' id='dcstate'></span><span id='dcstate_t'>--</span></div></div>");
@@ -660,7 +665,7 @@ void handleBluettiPage() {
 
   webServer.sendContent("<footer>Aktualisierung: <span class='age' id='ageline'>--</span> &bull; alle 3 s</footer>");
 
-    // JS: aktualisiert Werte per fetch ohne Seiten-Reload (kein Flackern)
+  // JS: aktualisiert Werte per fetch ohne Seiten-Reload (kein Flackern)
   webServer.sendContent("<script>");
   webServer.sendContent("var CAP=" + String(TOTAL_CAPACITY_WH, 1) + ";var RING=314;");
   webServer.sendContent("function fmtFlow(net){if(net>10)return{t:'+'+net+' W',s:'l\\u00e4dt',c:'#3fb950',p:Math.min(100,50+net/20)};if(net<-10)return{t:net+' W',s:'entl\\u00e4dt',c:'#f85149',p:Math.max(0,50+net/20)};return{t:'0 W',s:'ausgeglichen',c:'#8b96a5',p:50};}");
@@ -700,13 +705,19 @@ void handleBluettiPage() {
 void handleRaw() {
   if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
+  // Kopie unter Lock, damit keine halb aktualisierten Werte ausgegeben werden
+  uint16_t regs[35];
+  portENTER_CRITICAL(&gRegMux);
+  memcpy(regs, gRawRegs, sizeof(regs));
+  portEXIT_CRITICAL(&gRegMux);
+
   webServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webServer.send(200, "application/json", "");
 
   webServer.sendContent("[");
   for (int r = 0; r < 35; r++) {
     if (r) webServer.sendContent(",");
-    webServer.sendContent("{\"reg\":" + String(0x0B + r) + ",\"val\":" + String(gRawRegs[r]) + "}");
+    webServer.sendContent("{\"reg\":" + String(0x0B + r) + ",\"val\":" + String(regs[r]) + "}");
   }
   webServer.sendContent("]");
   webServer.sendContent("");
@@ -737,13 +748,19 @@ void handleSwitchDiag() {
 void handleRegStats() {
   if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
+  // Kopie unter Lock (statisch: ~1,5 kB, nicht auf dem Stack des Webserver-Tasks)
+  static RegStat stats[35];
+  portENTER_CRITICAL(&gRegMux);
+  memcpy(stats, gRegStat, sizeof(stats));
+  portEXIT_CRITICAL(&gRegMux);
+
   webServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webServer.send(200, "application/json", "");
 
   webServer.sendContent("[");
   for (int r = 0; r < 35; r++) {
     if (r) webServer.sendContent(",");
-    RegStat& s = gRegStat[r];
+    const RegStat& s = stats[r];
     webServer.sendContent("{\"reg\":" + String(0x0B + r) +
       ",\"min\":" + String(s.minVal) +
       ",\"max\":" + String(s.maxVal) +
@@ -770,7 +787,7 @@ void handleApi() {
   webServer.sendContent("\"ac_output_w\":" + String(t.acOutputW) + ",");
   webServer.sendContent("\"dc_output_w\":" + String(t.dcOutputW) + ",");
   webServer.sendContent("\"net_power_w\":" + String(t.netPowerW) + ",");
-    webServer.sendContent("\"dc_active\":" + String(t.dcState ? "true" : "false") + ",");
+  webServer.sendContent("\"dc_active\":" + String(t.dcState ? "true" : "false") + ",");
   webServer.sendContent("\"ac_active\":" + String(t.acState ? "true" : "false") + ",");
   webServer.sendContent("\"dc_power_flowing\":" + String(t.dcPowerFlowing ? "true" : "false") + ",");
   webServer.sendContent("\"ac_power_flowing\":" + String(t.acPowerFlowing ? "true" : "false") + ",");
@@ -832,6 +849,7 @@ void bluettiRegisterRoutes(WebServer& web) {
   web.on("/bluetti", handleBluettiPage);
   web.on("/api/status", handleApi);
   web.on("/api/raw", handleRaw);
+  web.on("/api/regstats", handleRegStats);
   web.on("/api/switch", handleSwitchDiag);
   web.on("/api/packlog", handlePackLog);
 }
@@ -867,8 +885,13 @@ void bluettiLoop() {
     return;
   }
 
-    // Watchdog bei Datenabriss (verbunden, aber seit >25s keine neuen Daten)
-  if (lastUpdate > 0 && (millis() - lastUpdate > DATA_TIMEOUT_MS)) {
+  // Watchdog bei Datenabriss (verbunden, aber seit >25s keine neuen Daten).
+  // lastUpdate einmal lokal lesen: der BLE-Task kann es jederzeit aendern; ein Wert
+  // juenger als millis() wuerde sonst unterlaufen und einen falschen Timeout ausloesen
+  // (vorzeichenbehaftete Differenz: negativ statt riesig, auch ueber den millis()-Ueberlauf).
+  uint32_t lastUpd = lastUpdate;
+  int32_t  age = (int32_t)(millis() - lastUpd);
+  if (lastUpd > 0 && age > (int32_t)DATA_TIMEOUT_MS) {
     Serial.println("[BLE] Daten-Timeout! Reconnect...");
     pClient->disconnect();
     lastUpdate = 0; // 0 = keine gültigen Daten, Watchdog greift sofort wieder (Fix #3)
@@ -887,13 +910,13 @@ void bluettiLoop() {
   if (millis() - lastPollTime >= POLL_INTERVAL_MS) {
     lastPollTime = millis();
 
-        // rxIndex/awaitingResponse werden jetzt in sendModbusRead() unter Mutex gesetzt.
+    // rxIndex/awaitingResponse werden jetzt in sendModbusRead() unter Mutex gesetzt.
     switch (currentPoll) {
       case POLL_TELEMETRY:
         sendModbusRead(0x000B, 35); // Haupttelemetrie
         currentPoll = POLL_SWITCH;
         break;
-            case POLL_SWITCH:
+      case POLL_SWITCH:
         sendModbusRead(0x0030, 2);  // AC_output_on (Reg 48) + DC_output_on (Reg 49)
         currentPoll = POLL_PACK_SELECT;
         break;

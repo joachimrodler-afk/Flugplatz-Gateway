@@ -19,7 +19,9 @@ Ein ESP32 für **Wetterstation 5.0** und **Bluetti-Gateway v2.0**, zusammengefü
    der Standard-Tabelle (1,25 MB, z. B. die bisherige Wetterstation) passt sie nicht, und OTA kann die
    Partitionstabelle nicht ändern.
 3. Danach per WLAN: Umgebung `esp32dev_ota` (`upload_port` in `platformio.ini`, eingetragen ist
-   192.168.1.101). Das OTA-Passwort steht in `secrets.h` und in `upload_flags`.
+   192.168.1.101). Das OTA-Passwort steht in `secrets.h` und muss vor dem Upload zusätzlich als
+   Umgebungsvariable `OTA_PASSWORD` gesetzt sein (PowerShell: `$env:OTA_PASSWORD = "..."`;
+   dauerhaft: `setx OTA_PASSWORD "..."`, danach VS Code neu starten).
 4. Serieller Monitor mit **115200 Baud**.
 
 ## Verdrahtung
@@ -41,9 +43,9 @@ Der ESP32 muss in Bluetooth-Reichweite der Bluetti stehen (wenige Meter).
 |---|---|---|
 | `http://flugplatz-gateway.local/` | Übersicht: Wetter, Rabenschreck, Bluetti | nein (Rabenschreck-Schalter: ja) |
 | `/bluetti` | Bluetti-Seite wie bisher | nein |
-| `/fernsteuerung`, `/led1on`, `/led1off` | Rabenschreck-Fernsteuerung wie bisher | ja |
+| `/fernsteuerung` | Rabenschreck-Fernsteuerung; geschaltet wird per Knopf (`POST /led1on`, `POST /led1off`) | ja |
 | `/fertig_on` | Weiterleitung wie bisher | nein |
-| `/api/weather`, `/api/status`, `/api/raw`, `/api/switch`, `/api/packlog` | JSON, nur lesend | nein |
+| `/api/weather`, `/api/status`, `/api/raw`, `/api/regstats`, `/api/switch`, `/api/packlog` | JSON, nur lesend | nein |
 | `POST /api/rabenschreck?on=1` bzw. `on=0` | Rabenschreck schalten | ja |
 | Port **81**, beliebige Adresse | öffentliche Wetter-Tabelle wie bisher | nein |
 

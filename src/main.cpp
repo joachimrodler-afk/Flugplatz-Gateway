@@ -84,10 +84,14 @@ static void handleSerial() {
     Serial.println(weatherGetSpeedCal());
   }
   else if (serialchar == 'w') {
-    int cal = Serial.parseInt();
-    weatherSetSpeedCal(cal);
-    Serial.print("Neuer Kalibrierwert: ");
-    Serial.println(cal);
+    int cal = Serial.parseInt(); // liefert 0 bei Tippfehler oder Zeitueberschreitung
+    if (cal < 1 || cal > 500) {
+      Serial.printf("Ungueltiger Kalibrierwert %d (erlaubt 1..500), bleibt bei %d\n", cal, weatherGetSpeedCal());
+    } else {
+      weatherSetSpeedCal(cal);
+      Serial.print("Neuer Kalibrierwert: ");
+      Serial.println(cal);
+    }
   }
   else if (serialchar == 's') {
     int rabenschreck = Serial.parseInt();
