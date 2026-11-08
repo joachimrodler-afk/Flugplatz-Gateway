@@ -7,7 +7,7 @@
 #define SECRET_WIFI_SSID          "MGI-Router"
 #define SECRET_WIFI_PASSWORD      "wlan-passwort"
 
-// Login fuer die Webseite auf Port 80 (Rabenschreck, Bluetti, Uebersicht)
+// Login fuer den Rabenschreck auf Port 80
 #define SECRET_HTTP_USER          "admin"
 #define SECRET_HTTP_PASS          "web-passwort"
 

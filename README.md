@@ -39,11 +39,11 @@ Der ESP32 muss in Bluetooth-Reichweite der Bluetti stehen (wenige Meter).
 
 | Adresse | Inhalt | Login |
 |---|---|---|
-| `http://flugplatz-gateway.local/` | Übersicht: Wetter, Rabenschreck, Bluetti | ja |
-| `/bluetti` | Bluetti-Seite wie bisher | ja |
+| `http://flugplatz-gateway.local/` | Übersicht: Wetter, Rabenschreck, Bluetti | nein (Rabenschreck-Schalter: ja) |
+| `/bluetti` | Bluetti-Seite wie bisher | nein |
 | `/fernsteuerung`, `/led1on`, `/led1off` | Rabenschreck-Fernsteuerung wie bisher | ja |
 | `/fertig_on`, `/home` | Weiterleitungen wie bisher | nein |
-| `/api/weather`, `/api/status`, `/api/raw`, `/api/switch`, `/api/packlog` | JSON | ja |
+| `/api/weather`, `/api/status`, `/api/raw`, `/api/switch`, `/api/packlog` | JSON, nur lesend | nein |
 | `POST /api/rabenschreck?on=1` bzw. `on=0` | Rabenschreck schalten | ja |
 | Port **81**, beliebige Adresse | öffentliche Wetter-Tabelle wie bisher | nein |
 
@@ -85,6 +85,6 @@ Wird das Gateway auf den ESP32 der alten Wetterstation geflasht, bleiben die Wer
   15 min weg ist.
 - Der Wettermonster-Upload läuft in einem eigenen Task und blockiert die Bluetooth-Abfrage nicht.
   Fehlt das WLAN, wird der Upload ausgelassen statt das Gerät neu zu starten.
-- Der Login gilt jetzt auch für die Bluetti-Seite (dort war er bisher aus).
+- Login nur noch für den Rabenschreck; Übersicht, Bluetti-Seite und alle Lese-APIs sind offen.
 - Die Startseite `/` ist die neue Übersicht; die frühere Fernsteuerungsseite liegt unter `/fernsteuerung`.
 - Serieller Monitor einheitlich mit 115200 Baud (Wetterstation 5.0: 9600).

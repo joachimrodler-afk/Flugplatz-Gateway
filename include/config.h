@@ -39,9 +39,9 @@ const uint32_t FIRST_DATA_TIMEOUT_MS  = 30000;  // Verbunden, aber noch gar kein
 const float    TOTAL_CAPACITY_WH      = 8192.0; // AC200MAX 2.048 Wh + 2x B300 je 3.072 Wh
 
 // ======================== WEB ========================
-#define WEB_PORT              80       // Uebersicht, Bluetti, Rabenschreck (mit Login)
+#define WEB_PORT              80       // Uebersicht, Bluetti offen; Rabenschreck mit Login
 #define WEATHER_PUBLIC_PORT   81       // oeffentliche Wetter-Tabelle (ohne Login, wie Wetterstation 5.0)
-const bool ENABLE_AUTH = true;         // Login auf Port 80
+const bool ENABLE_AUTH = true;         // Login fuer den Rabenschreck (Fernsteuerung + Schalten)
 
 // Wird beim OTA-Start gesetzt: stoppt BLE, Modbus, Uploads und Webserver
 extern volatile bool isOtaUpdating;

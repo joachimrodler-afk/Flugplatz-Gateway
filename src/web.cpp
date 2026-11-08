@@ -1,4 +1,4 @@
-// Webserver: Port 80 = Uebersicht, Bluetti-Seite, Rabenschreck, APIs (mit Login)
+// Webserver: Port 80 = Uebersicht, Bluetti-Seite, APIs (offen), Rabenschreck (mit Login)
 //            Port 81 = oeffentliche Wetter-Tabelle wie bei Wetterstation 5.0 (ohne Login)
 
 #include <WiFi.h>
@@ -109,7 +109,7 @@ static void handle_home() {
 
 // ---------------- Port 80: APIs ----------------
 static void handleApiWeather() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // ohne Login (nur lesend)
   WeatherSnapshot w = getWeatherSnapshot();
   char buf[512];
   snprintf(buf, sizeof(buf),
@@ -147,7 +147,7 @@ static void handleApiRabenschreck() {
 
 // ---------------- Port 80: Uebersicht ----------------
 static void handleOverview() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // ohne Login; Rabenschreck-Schalter fragt per /api/rabenschreck nach Login
 
   webServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webServer.send(200, "text/html", "");
@@ -204,7 +204,7 @@ static void handleOverview() {
   webServer.sendContent("var RS=false;function $(i){return document.getElementById(i);}");
   webServer.sendContent("function fmtAge(s){if(s<0)return 'noch kein Upload';if(s<120)return 'Upload vor '+s+' s';return 'Upload vor '+Math.round(s/60)+' min';}");
   webServer.sendContent("function setRs(on){RS=on;$('rs').textContent=on?'AKTIV':'AUS';$('rs').style.color=on?'#3fb950':'#8b96a5';var b=$('rsb');b.textContent=on?'Ausschalten':'Einschalten';b.className='btn'+(on?' off':'');}");
-  webServer.sendContent("function rsToggle(){fetch('/api/rabenschreck?on='+(RS?0:1),{method:'POST'}).then(function(r){return r.json();}).then(function(d){setRs(d.rabenschreck);}).catch(function(){});}");
+  webServer.sendContent("function rsToggle(){fetch('/api/rabenschreck?on='+(RS?0:1),{method:'POST'}).then(function(r){if(r.status==401){location.href='/fernsteuerung';throw 0;}return r.json();}).then(function(d){setRs(d.rabenschreck);}).catch(function(){});}");
   webServer.sendContent("function updW(){fetch('/api/weather').then(function(r){return r.json();}).then(function(d){");
   webServer.sendContent("var ok=d.valid;$('t').textContent=ok?d.temperature.toFixed(1):'--';$('h').textContent=ok?d.humidity.toFixed(0):'--';$('p').textContent=ok?d.pressure.toFixed(0):'--';");
   webServer.sendContent("$('ws').textContent=ok?d.wind_kmh.toFixed(1):'--';$('wd').textContent=ok?d.wind_dir:'';$('v').textContent=ok?d.voltage.toFixed(2):'--';");

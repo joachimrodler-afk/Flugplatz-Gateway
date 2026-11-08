@@ -539,7 +539,7 @@ bool connectToBluetti() {
 }
 
 void handleBluettiPage() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
   // Alle Werte werden client-seitig per /api/status aktualisiert (siehe JS unten).
   // Das HTML wird gestreamt (sendContent) statt in einem riesigen String gepuffert.
@@ -698,7 +698,7 @@ void handleBluettiPage() {
 // Diagnose-Endpoint: liefert alle 35 Roh-Register (0x000B..0x002D) als JSON.
 // Register 0..34 entsprechen Modbus-Register 0x000B+index.
 void handleRaw() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
   webServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webServer.send(200, "application/json", "");
@@ -715,7 +715,7 @@ void handleRaw() {
 
 // Diagnose: Rohwerte der Switch-Register 48 (AC) / 49 (DC) + Metadaten.
 void handleSwitchDiag() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
   webServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webServer.send(200, "application/json", "");
@@ -735,7 +735,7 @@ void handleSwitchDiag() {
 
 
 void handleRegStats() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
   webServer.setContentLength(CONTENT_LENGTH_UNKNOWN);
   webServer.send(200, "application/json", "");
@@ -756,7 +756,7 @@ void handleRegStats() {
 }
 
 void handleApi() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
   TelemetrySnapshot t = getTelemetrySnapshot(); // konsistenter Snapshot
 
@@ -789,7 +789,7 @@ void handleApi() {
 
 // Pack-Protokoll, aelteste Eintraege zuerst.
 void handlePackLog() {
-  if (isOtaUpdating || !isAuthorized()) return;
+  if (isOtaUpdating) return; // Bluetti-Seiten nur lesend: ohne Login
 
   // Kopie unter Lock ziehen, damit der BLE-Callback nicht blockiert wird
   static PackEvent copy[PACK_LOG_SIZE];
