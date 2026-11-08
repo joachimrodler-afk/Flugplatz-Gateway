@@ -12,8 +12,7 @@ Ein ESP32 für **Wetterstation 5.0** und **Bluetti-Gateway v2.0**, zusammengefü
 
 ## Inbetriebnahme
 
-1. `include/secrets.example.h` nach `include/secrets.h` kopieren und Zugangsdaten eintragen
-   (`secrets.h` steht in `.gitignore`).
+1. Zugangsdaten in `include/secrets.h` eintragen (die Datei ist im privaten Repository versioniert).
 2. Erstes Flashen **per USB**: PlatformIO → `esp32dev` → **Upload**. Per OTA geht das erste Mal nicht:
    Die Firmware (1,34 MB) braucht die Partitionstabelle `min_spiffs` (1,9 MB je App). Auf einem ESP32 mit
    der Standard-Tabelle (1,25 MB, z. B. die bisherige Wetterstation) passt sie nicht, und OTA kann die
@@ -75,7 +74,7 @@ Wird das Gateway auf den ESP32 der alten Wetterstation geflasht, bleiben die Wer
 | Datei | Inhalt |
 |---|---|
 | `include/config.h` | Pins, Intervalle, Ports, Bluetti-Konstanten |
-| `include/secrets.h` | WLAN, Logins, API-Schlüssel (nicht im Repository) |
+| `include/secrets.h` | WLAN, Logins, API-Schlüssel (im privaten Repository versioniert) |
 | `src/main.cpp` | Startreihenfolge, WLAN, OTA, Watchdog, serielle Befehle |
 | `src/weather.cpp` | Sensoren, Mittelwerte, Wettermonster-Upload, Rabenschreck (eigener Task) |
 | `src/bluetti.cpp` | BLE, Modbus, Pack-Erkennung, ThingSpeak, Bluetti-Seite (Logik aus Bluetti-v2.0) |
