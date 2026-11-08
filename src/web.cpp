@@ -74,8 +74,7 @@ static String SendHTML(bool led1stat) {
     ptr += "<a class=\"btn btn-on\" href=\"/led1on\">Einschalten</a>";
   }
 
-  ptr += "<br><br><a class=\"btn btn-link\" href=\"/home\">Interner Bereich</a>";
-  ptr += "<br><a class=\"btn btn-link\" href=\"/\">&Uuml;bersicht</a>";
+  ptr += "<br><br><a class=\"btn btn-link\" href=\"/\">&Uuml;bersicht</a>";
   ptr += "</body></html>";
   return ptr;
 }
@@ -99,11 +98,6 @@ static void handle_led1off() {
 
 static void handle_fertigon() {
   webServer.sendHeader("Location", URL_FERTIG);
-  webServer.send(302);
-}
-
-static void handle_home() {
-  webServer.sendHeader("Location", URL_INTERN);
   webServer.send(302);
 }
 
@@ -243,7 +237,6 @@ void webSetup() {
   webServer.on("/led1on", handle_led1on);
   webServer.on("/led1off", handle_led1off);
   webServer.on("/fertig_on", handle_fertigon);
-  webServer.on("/home", handle_home);
   bluettiRegisterRoutes(webServer);
   webServer.onNotFound(handleNotFound);
   webServer.begin();

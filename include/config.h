@@ -25,9 +25,8 @@
 #define SPEED_VOLTAGE_OFFSET  0.4      // Spannungs-Offset (V)
 #define SPEED_FACTOR          0.67     // 20mA : 30m/s = 0.67
 
-// Weiterleitungen der Fernsteuerungsseite
+// Weiterleitung /fertig_on
 #define URL_FERTIG            "http://mgi-ism.ddns.net:80"
-#define URL_INTERN            "https://www.mgi-ismaning.de/intern"
 
 // ======================== BLUETTI ========================
 const uint32_t THINGSPEAK_INTERVAL    = 300000; // Alle 5 Minuten senden

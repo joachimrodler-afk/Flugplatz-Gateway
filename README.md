@@ -42,7 +42,7 @@ Der ESP32 muss in Bluetooth-Reichweite der Bluetti stehen (wenige Meter).
 | `http://flugplatz-gateway.local/` | Übersicht: Wetter, Rabenschreck, Bluetti | nein (Rabenschreck-Schalter: ja) |
 | `/bluetti` | Bluetti-Seite wie bisher | nein |
 | `/fernsteuerung`, `/led1on`, `/led1off` | Rabenschreck-Fernsteuerung wie bisher | ja |
-| `/fertig_on`, `/home` | Weiterleitungen wie bisher | nein |
+| `/fertig_on` | Weiterleitung wie bisher | nein |
 | `/api/weather`, `/api/status`, `/api/raw`, `/api/switch`, `/api/packlog` | JSON, nur lesend | nein |
 | `POST /api/rabenschreck?on=1` bzw. `on=0` | Rabenschreck schalten | ja |
 | Port **81**, beliebige Adresse | öffentliche Wetter-Tabelle wie bisher | nein |
